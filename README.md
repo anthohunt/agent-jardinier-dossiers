@@ -77,7 +77,7 @@ Settings live outside the repository, in `donnees/lancer.local` (shell variables
 
 ## Version française
 
-Chaque nuit, il entretient un dépôt git de dossiers Markdown comme un graphe : liens réciproques, liens réparés, aucun dossier isolé, doublons fusionnés sans perdre une ligne, dossiers périmés classés clos. Puis il écrit quelques lignes dans le rapport du matin.
+Chaque semaine (nuit du dimanche au lundi), il entretient un dépôt git de dossiers Markdown comme un graphe : liens réciproques, liens réparés, aucun dossier isolé, doublons fusionnés sans perdre une ligne, dossiers périmés classés clos. Puis il écrit quelques lignes dans le rapport du matin.
 
 - **Liens réciproques** : si A cite B, B reçoit `[[A]]` dans son en-tête `links`.
 - **Liens cassés** : réparés quand la cible se retrouve sans doute (page de redirection, ancien nom, alias exact, tirets au lieu de soulignés) ; sinon Claude peut choisir parmi les noms proches ; dans le doute, le lien reste et il est signalé.
