@@ -812,6 +812,11 @@ def _rapport(res, base_commits=""):
         L.append(f"• En-têtes rendus lisibles (valeur mise entre guillemets, texte inchangé) : {', '.join(res['entetes'][:6])}.")
     if res.get("illisibles"):
         L.append(f"• En-tête illisible, dossier non traité : {', '.join(res['illisibles'][:5])}.")
+    o = res.get("ontologie")
+    if o and (o.get("touchees") or o.get("nouvelles")):
+        nv = o.get("nouvelles", [])
+        L.append(f"• Ontologie : relations tenues dans {o.get('touchees', 0)} fiche(s)"
+                 + (f", {len(nv)} nouvelle(s) fiche(s) ({', '.join(nv[:5])}{'…' if len(nv) > 5 else ''})" if nv else "") + ".")
     if res.get("claude"):
         L.append(f"• Avis de Claude : {res['claude'].rstrip('. ')}.")
     if nb and base_commits:
@@ -843,6 +848,22 @@ def main(a):
         date = a[a.index("--date") + 1] if "--date" in a else None
         r = appliquer(a[1], json.load(open(a[2])), dec, opt("--max-fusions", 3), opt("--max-clos", 5), date)
         print(json.dumps(r, ensure_ascii=False, indent=1))
+    elif cmd == "commiter-ontologie":   # jardinier.py commiter-ontologie DEPOT TOUCHES.json RESULTAT.json
+        depot, touches = a[1], json.load(open(a[2]))
+        nommeur(depot)
+        nouvelles, n = [], 0
+        for c in touches:
+            neuf = not git(depot, "ls-files", "--", c).strip()
+            slug = os.path.basename(c)[:-3]
+            if commiter(depot, [c], f"{humain(slug)} : {'fiche créée par' if neuf else 'relations de'} l'ontologie"):
+                n += 1
+                if neuf:
+                    nouvelles.append(slug)
+        r = json.load(open(a[3])) if os.path.exists(a[3]) else {}
+        r.setdefault("commits", []).extend(["ontologie"] * n)
+        r["ontologie"] = {"touchees": n - len(nouvelles), "nouvelles": nouvelles}
+        json.dump(r, open(a[3], "w"), ensure_ascii=False, indent=1)
+        print(f"ontologie : {n} commit(s), {len(nouvelles)} nouvelle(s) fiche(s)")
     elif cmd == "verifier":
         p = verifier(a[1], a[2])
         for x in p[:50]:

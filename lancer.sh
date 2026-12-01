@@ -12,6 +12,7 @@
 #   COMPTE_CMD   imprime le compte Claude à utiliser ; JETON_FICHIER / CONFIG_CLAUDE : chemins (%s = compte)
 #   CLAUDE_CMD   lanceur de Claude Code (défaut : claude) ; MODELE, EFFORT
 #   LOURD        préfixe des étapes lourdes (ex. « lourd --nom jardinier ») ; HEURES (défaut « 02 03 04 », heure de Paris)
+#   CARTE        dossier servi de la mind map de l'ontologie (régénérée à chaque passage)
 #   MAX_FUSIONS, MAX_CLOS : plafonds par nuit (défaut 3 et 5) ; TZ_RAPPORT (défaut Europe/Paris)
 set -u
 PATH="/usr/local/bin:$HOME/.local/bin:/usr/bin:/bin"; export PATH
@@ -50,15 +51,15 @@ fi
 if [ ! -s "$N/resultat.json" ]; then
   A_JUGER=$(python3 -c "import json,sys;a=json.load(open(sys.argv[1]));print(sum(len(a[k]) for k in ('liens_a_juger','isoles','doublons','perimes')))" "$N/analyse.json")
   echo '{}' > "$N/decisions.json"
+  CPT=$(eval "$COMPTE_CMD" < /dev/null 2>/dev/null | tr -d "[:space:]")
+  ENVCL=(env -u ANTHROPIC_API_KEY -u CLAUDECODE)
+  if [ -n "$CONFIG_CLAUDE" ]; then CFG=$(printf "$CONFIG_CLAUDE" "$CPT"); mkdir -p "$CFG"; ENVCL+=(CLAUDE_CONFIG_DIR="$CFG"); fi
+  if [ -n "$JETON_FICHIER" ]; then
+    TOK=$(printf "$JETON_FICHIER" "$CPT")
+    ENVCL+=(CLAUDE_CODE_OAUTH_TOKEN="$(grep -oP '(?<=CLAUDE_CODE_OAUTH_TOKEN=).*' "$TOK" 2>/dev/null | tr -d "\"'")")
+  fi
   if [ "$A_JUGER" -gt 0 ] && [ "${SANS_CLAUDE:-0}" != 1 ]; then
     $PY consigne "$W" "$N/analyse.json" "$ICI/consigne.md" > "$N/consigne.md"
-    CPT=$(eval "$COMPTE_CMD" < /dev/null 2>/dev/null | tr -d "[:space:]")
-    ENVCL=(env -u ANTHROPIC_API_KEY -u CLAUDECODE)
-    if [ -n "$CONFIG_CLAUDE" ]; then CFG=$(printf "$CONFIG_CLAUDE" "$CPT"); mkdir -p "$CFG"; ENVCL+=(CLAUDE_CONFIG_DIR="$CFG"); fi
-    if [ -n "$JETON_FICHIER" ]; then
-      TOK=$(printf "$JETON_FICHIER" "$CPT")
-      ENVCL+=(CLAUDE_CODE_OAUTH_TOKEN="$(grep -oP '(?<=CLAUDE_CODE_OAUTH_TOKEN=).*' "$TOK" 2>/dev/null | tr -d "\"'")")
-    fi
     log "claude $MODELE ($EFFORT), compte $CPT, $A_JUGER cas à juger"
     ( cd "$N" && "${ENVCL[@]}" timeout 30m ${LOURD:+$LOURD} "$CLAUDE_CMD" -p "$(cat "$N/consigne.md")" --model "$MODELE" --effort "$EFFORT" \
         --tools "" --output-format text < /dev/null ) > "$N/reponse.txt" 2>> "$L"
@@ -73,6 +74,15 @@ except Exception: print('')" "$N/reponse.txt" 2>/dev/null)
   fi
 fi
 
+# 1 bis. ontologie (si le dépôt fournit scripts/ontologie/nuit.py) : Claude lit les fiches changées de la semaine
+# (entités, types des liens) et titre les fiches qui n'ont pas de titre ; une fois par passage
+ONTO="$W/scripts/ontologie/nuit.py"
+if [ -f "$ONTO" ] && [ ! -f "$N/ontologie/.prete" ] && [ ! -s "$N/resultat.json" ] && [ "${SANS_CLAUDE:-0}" != 1 ]; then
+  mkdir -p "$N/ontologie"
+  ( cd "$N" && "${ENVCL[@]}" ${LOURD:+$LOURD} python3 -I "$ONTO" preparer "$W" "$N/ontologie" --claude "$CLAUDE_CMD" ) >> "$L" 2>&1 \
+    && touch "$N/ontologie/.prete" && log "ontologie préparée" || log "ontologie : préparation en échec"
+fi
+
 # 2. appliquer, vérifier, pousser (3 essais : si le dépôt a bougé entre-temps, on refait sur la copie neuve)
 ESSAI=0; POUSSE=""
 while [ ! -s "$N/resultat.json" ] || [ "$ESSAI" -gt 0 ]; do
@@ -81,6 +91,11 @@ while [ ! -s "$N/resultat.json" ] || [ "$ESSAI" -gt 0 ]; do
   git -C "$W" config user.name >/dev/null || git -C "$W" config user.name "Jardinier des dossiers"
   $PY appliquer "$W" "$N/analyse.json" "$N/decisions.json" --max-fusions "$MAX_FUSIONS" --max-clos "$MAX_CLOS" --date "$J" \
       > "$N/resultat.json" 2>> "$L" || { log "application en échec"; echo '{"erreur": "application en échec (voir le journal)"}' > "$N/resultat.json"; break; }
+  if [ -f "$N/ontologie/.prete" ]; then
+    python3 -I "$ONTO" appliquer "$W" "$N/ontologie" --date "$J" > "$N/ontologie/touches.json" 2>> "$L" \
+      && $PY commiter-ontologie "$W" "$N/ontologie/touches.json" "$N/resultat.json" >> "$L" 2>&1 \
+      || log "ontologie : application en échec"
+  fi
   if ! $PY verifier "$W" "$AVANT" > "$N/pertes.txt" 2>> "$L"; then
     log "contrôle : contenu perdu, rien n'est poussé ($(wc -l < "$N/pertes.txt") ligne(s))"
     python3 - "$N/resultat.json" "$(wc -l < "$N/pertes.txt")" <<'P'
@@ -129,6 +144,10 @@ SUJET="Jardinier des dossiers : $(head -1 "$N/rapport.txt" | cut -c1-120)"
 if [ "$MODE" = nuit ] && [ -n "$DEPOSER" ]; then
   $DEPOSER jardinier --sujet "$SUJET" --text-file "$N/rapport.txt" --date "$J" >> "$L" 2>&1 && log "section déposée" || log "dépôt de la section en échec"
 fi
+# la mind map de l'ontologie, régénérée depuis l'état poussé (CARTE = dossier servi, réglage local)
+if [ -n "${CARTE:-}" ] && [ -f "$ONTO" ] && [ -n "$POUSSE" -o "$MODE" = nuit ]; then
+  python3 -I "$ONTO" carte "$W" "$CARTE" >> "$L" 2>&1 || log "carte : régénération en échec"
+fi
 [ "$MODE" = nuit ] && rm -rf "$W"
 ERR=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1])).get('erreur',''))" "$N/resultat.json")
 if [ "$MODE" = nuit ]; then
@@ -143,7 +162,7 @@ nd = re.search(r"^(\d+) dossiers ;", L, re.M); cas = re.search(r"(\d+) cas à ju
 try: t = open(sys.argv[2], errors="ignore").readline().strip()
 except Exception: t = ""
 ou = (["Dossiers : %s relus" % nd[1]] if nd else []) + (["Cas confiés à Claude : %s (doublons, isolés, périmés possibles)" % cas[1]] if cas else [])
-print("BILAN_JSON: " + json.dumps({"fait": "Entretien de nuit des dossiers : liens, en-têtes, isolés, doublons, périmés.", "ou": ou or ["Dossiers"],
+print("BILAN_JSON: " + json.dumps({"fait": "Entretien des dossiers : liens, en-têtes, isolés, doublons, périmés, ontologie (relations typées, fiches personnes, mind map).", "ou": ou or ["Dossiers"],
       "trouve": ("Échec : " + sys.argv[3]) if sys.argv[3] else (t or "Rapport vide.")}, ensure_ascii=False))
 P
 log "fin${ERR:+ : $ERR}"
