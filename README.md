@@ -71,9 +71,9 @@ Settings live outside the repository, in `donnees/lancer.local` (shell variables
 ## Standard (02/12/2026): one indicator, three checks, four deliverables
 
 - **Indicator** (measured by an independent measurer, never by the gardener): how many times a week the user asked for a
-  dossier and the wrong one was loaded, read in his own Claude conversations (`mesureur/mesurer.py`: a dossier is loaded,
-  then his next message corrects it; proof per case: date, request, loaded, wanted; `--juger` asks a separate Claude call
-  to keep only real mistakes). Target: 0.
+  dossier and the wrong one was loaded, read in his own Claude conversations by the single measurer of all permanent agents (the frustration log: Claude Code
+  mod `releve-frustrations`, category `mauvais_dossier`, read through `agents-permanents-dash/frustrations.py`; proof
+  per case: his words, the dossiers loaded just before). Target: 0.
 - **Checks of each pass** (`mesure.py`, computed on the repository): graph defects (broken links + isolated dossiers +
   one-way links, target 0), vague relations (« lié à », « avec », target ≤ 10 %), ontology errors among 20 relations or
   aliases drawn at random (`tirage.json`, judged by the independent verifier of `agent-cycle`, target 0). A missed
@@ -111,7 +111,8 @@ Claude ne modifie aucun fichier : il rend des décisions JSON sur une liste cour
 ### Standard (02/12/2026)
 
 - **Indicateur** (mesureur indépendant, jamais le jardinier) : nombre de fois par semaine où le mauvais dossier est
-  chargé, lu dans les conversations d'Anthony (`mesureur/mesurer.py`, preuve par cas ; `--juger` : appel Claude séparé).
+  chargé, lu dans les conversations d'Anthony par le mesureur unique des agents permanents (relevé des frustrations, mod
+  `releve-frustrations`, catégorie `mauvais_dossier`, lu par `agents-permanents-dash/frustrations.py` ; preuve par cas).
   Objectif 0.
 - **Contrôles du passage** (`mesure.py`) : défauts du graphe (0), relations vagues (≤ 10 %), erreurs sur 20 éléments de
   l'ontologie tirés au hasard et relus par le vérificateur indépendant (0). Seuil manqué → une reprise, puis le manque est écrit.

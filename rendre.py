@@ -26,8 +26,19 @@ PASTILLE = {"vert": "background:#dbeddb;color:#1c3829", "jaune": "background:#fd
 CSS_ETROIT = "<style>@media (max-width:520px){.cm-m{padding:20px 16px!important}.cm-c{padding:12px 13px!important}}</style>"
 LIGNE = "font-size:14px;line-height:1.5;color:%s" % TEXTE
 CARTE = os.environ.get("CARTE_URL", "http://100.112.75.26:7953/")
-# indicateur principal (Anthony, 02/12) : mauvais dossier chargé, compté par le mesureur indépendant (mesureur/mesurer.py)
-MESUREUR = os.environ.get("MESUREUR_FICHIER", os.path.join(os.path.dirname(os.path.abspath(__file__)), "donnees", "mesureur", "semaines.json"))
+# indicateur principal (Anthony, 02/12) : mauvais dossier chargé, compté par le mesureur unique des agents permanents
+# (relevé des frustrations : mod releve-frustrations, lu par agents-permanents-dash/frustrations.py) ; MESUREUR_FICHIER : un JSON
+# au même format, pour les essais
+MESUREUR = os.environ.get("MESUREUR_FICHIER", "")
+TABLEAU = os.environ.get("TABLEAU_AGENTS", "/home/claude/agents-permanents-dash")
+
+
+def mesures_mauvais_dossier():
+    if MESUREUR:
+        return json.load(open(MESUREUR, encoding="utf-8"))
+    sys.path.insert(0, TABLEAU)
+    import frustrations  # noqa: E402
+    return frustrations.mauvais_dossier_semaines()
 
 
 def motifs():
@@ -97,8 +108,8 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
                        pl(m["detail"]["isoles"], "isolé") if m["detail"]["isoles"] else "",
                        pl(m["detail"]["non_reciproques"], "lien à sens unique", "liens à sens unique") if m["detail"]["non_reciproques"] else "") if x]
     try:
-        sem = [s for s in json.load(open(MESUREUR, encoding="utf-8")) if s["semaine"] < j]   # semaines finies avant ce passage
-    except (OSError, ValueError):
+        sem = [s for s in mesures_mauvais_dossier() if s["semaine"] < j]   # semaines finies avant ce passage
+    except (OSError, ValueError, ImportError):
         sem = []
     s = sem[-1] if sem else None
     principal = {"nom": "Mauvais dossier chargé (semaine)", "court": "Mauvais dossier chargé", "valeur": str(s["n"]) if s else "—", "objectif": "0",
