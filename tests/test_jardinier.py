@@ -97,7 +97,14 @@ class Essais(unittest.TestCase):
         dec = {"doublons": [{"garder": "project_tomates", "absorber": "project_semis_tomates", "pourquoi": "même sujet"}],
                "perimes": [{"dossier": "project_vieux_velo", "pourquoi": "vélo donné"}],
                "isoles": [], "liens_casses": []}
-        r = J.appliquer(d, a, dec, date="2026-11-15")
+        r0 = J.appliquer(d, a, dec, date="2026-11-15")   # sans oui : rien n'est fusionné ni clos, ce sont des propositions
+        self.assertFalse(r0["fusions"] or r0["clos"])
+        self.assertEqual({x["type"] for x in r0["propositions"]}, {"fusion", "cloture"})
+        self.assertTrue(os.path.exists(os.path.join(d, "topics", "project_semis_tomates.md")))
+        accords = [dict(x, id="J1511-%d" % i, statut="oui") for i, x in enumerate(r0["propositions"], 1)]
+        a = J.analyser(d, J.datetime.date(2026, 11, 15))
+        r = J.appliquer(d, a, {}, date="2026-11-15", accords=accords)
+        self.assertEqual(sorted(r["accords_faits"]), ["J1511-1", "J1511-2"])
         self.assertEqual(J.verifier(d, avant), [])
         tom = open(os.path.join(d, "topics", "project_tomates.md"), encoding="utf-8").read()
         self.assertIn("project_semis_tomates", tom)               # ancien slug en alias
@@ -141,6 +148,39 @@ class Essais(unittest.TestCase):
         self.assertEqual(d["isoles"], [])
         self.assertEqual(d["doublons"], [])
         self.assertEqual(d["perimes"][0]["dossier"], "c")
+
+
+class Mesure(unittest.TestCase):
+    """Les indicateurs du standard (02/12/2026) sur le petit dépôt fictif."""
+    def test_indicateurs_et_tirage(self):
+        import mesure as M
+        d = depot()
+        p = os.path.join(d, "topics", "project_tomates.md")
+        t = open(p, encoding="utf-8").read().replace("links: []", "links: []\nrelations: ['lié à [[project_jardin]]', 'fait partie de [[project_jardin]]']")
+        open(p, "w", encoding="utf-8").write(t + "\nExemple de format : `avec [[personne_x]]` (pas un lien).\n")
+        m = M.indicateurs(d)
+        self.assertEqual(m["vagues"], {"n": 1, "total": 2, "part": 0.5})
+        self.assertNotIn(["project_tomates", "personne_x"], m["defauts"]["casses"])      # exemple en `code` : ignoré
+        self.assertIn(["project_jardin", "project_tomates"], m["defauts"]["non_reciproques"])   # relation sans retour
+        self.assertEqual(m["defauts"]["total"], len(m["defauts"]["casses"]) + len(m["defauts"]["isoles"]) + len(m["defauts"]["non_reciproques"]))
+        self.assertEqual(M.tirage(d, "2026-12-07", n=2), M.tirage(d, "2026-12-07", n=2))  # même graine, même tirage
+
+
+class Propositions(unittest.TestCase):
+    def test_registre(self):
+        import propositions as P
+        d = tempfile.mkdtemp()
+        f, r = os.path.join(d, "p.json"), os.path.join(d, "r.json")
+        json.dump([], open(f, "w"))
+        json.dump({"propositions": [{"type": "cloture", "dossier": "project_vieux_velo", "pourquoi": "vélo donné"}]}, open(r, "w"))
+        P.enregistrer(f, r, "-", "2026-12-07")
+        P.enregistrer(f, r, "-", "2026-12-14")                     # déjà proposée : pas redite
+        L = P.lire(f)
+        self.assertEqual([x["id"] for x in L], ["J0712-1"])
+        P.decider(f, "J0712-1", "oui")
+        json.dump({"accords_faits": ["J0712-1"]}, open(r, "w"))
+        P.faites(f, r)
+        self.assertEqual(P.lire(f)[0]["statut"], "faite")
 
 
 if __name__ == "__main__":

@@ -18,7 +18,8 @@ Commandes (DEPOT = racine d'une copie de travail du dépôt des dossiers) :
   jardinier.py analyser DEPOT SORTIE.json          graphe, réparations sûres et candidats à juger
   jardinier.py consigne SORTIE.json CONSIGNE.md     texte à donner à Claude (stdout)
   jardinier.py appliquer DEPOT SORTIE.json [DECISIONS.json] [--max-fusions N] [--max-clos N] [--date AAAA-MM-JJ]
-                                                     modifie les fichiers et commite (un commit par dossier)
+                     [--accords ACCORDS.json]        modifie les fichiers et commite (un commit par dossier) ; fusions,
+                                                     clôtures et retraits de relations : seulement ceux qui ont le oui
   jardinier.py verifier DEPOT REF_AVANT             aucune ligne perdue entre REF_AVANT et HEAD (code 0 = rien perdu)
   jardinier.py rapport RESULTAT.json                quelques lignes pour le rapport du matin (stdout)
 """
@@ -28,6 +29,7 @@ from collections import Counter, defaultdict
 import yaml
 
 LIEN = re.compile(r"\[\[([^\]\|#\n]+)((?:[#|][^\]\n]*)?)\]\]")
+CODE = re.compile(r"`[^`\n]*`")
 DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b|\b(\d\d)/(\d\d)/(20\d\d)\b")
 CLOS = ("done", "parked", "redirect")
 SECTIONS_PROJETEES = ("Pending", "RDV", "Alarme")   # sections lues par le projecteur (tâches, agenda, alarmes)
@@ -128,7 +130,7 @@ def charger(depot):
         d.update(slug=nom, chemin=p, status=str(fm.get("status", "active")), type=str(fm.get("type", "")),
                  updated=str(fm.get("updated", ""))[:10], aliases=en_liste(fm.get("aliases")),
                  liens_entete=[cible(x) for x in en_liste(fm.get("links"))],
-                 liens_corps=[m.group(1).strip() for m in LIEN.finditer(d["corps"])],
+                 liens_corps=[m.group(1).strip() for m in LIEN.finditer(CODE.sub("", d["corps"]))],   # pas les exemples en `code`
                  description=str(fm.get("description", "") or ""))
         d["slug_declare"] = slug
         dossiers[nom] = d
@@ -293,7 +295,7 @@ def analyser(depot, aujourdhui=None, jours_perime=60, seuil_doublon=0.45, seuil_
         if sortants[s] or entrants[s]:
             continue
         scores = sorted(((cosinus(vec[s], vec[o]), o) for o in actifs if o != s), reverse=True)[:4]
-        cands = [o for sc, o in scores if sc >= seuil_isole]
+        cands = [o for sc, o in scores if sc >= seuil_isole] or [o for sc, o in scores]   # même sans voisin évident (02/12)
         if cands:
             isoles.append({"dossier": s, "proches": cands, "scores": [round(sc, 3) for sc, o in scores[:len(cands)]]})
     # 4. doublons possibles (deux dossiers non clos, très proches, ou alias communs)
@@ -627,24 +629,34 @@ def fusionner(depot, garder, absorber, pourquoi, date):
     return [c for c in (c1, c2, c3) if c]
 
 
-def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None):
+def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, accords=None):
+    """Réparations sûres et décisions de Claude sur les liens et les isolés ; fusions, clôtures et retraits de relations
+    seulement s'ils ont reçu le oui de l'utilisateur (accords : propositions au statut « oui », 02/12/2026). Les doublons
+    et dossiers terminés que Claude voit cette fois deviennent des propositions (res["propositions"])."""
     date = date or analyse["date"]
     nommeur(depot)
     res = {"date": date, "commits": [], "reciproques": 0, "dossiers_reciproques": 0, "liens_repares": [],
-           "isoles": [], "fusions": [], "clos": [], "non_repares": [], "index": None, "illisibles": analyse["illisibles"]}
+           "isoles": [], "fusions": [], "clos": [], "relations_retirees": [], "non_repares": [], "index": None,
+           "illisibles": analyse["illisibles"], "propositions": [], "accords_faits": []}
+    accords = accords or []
     dossiers, *_ = charger(depot)
-    # 1. fusions d'abord (les autres changements suivent les noms d'après fusion)
+    for f in decisions.get("doublons") or []:
+        res["propositions"].append({"type": "fusion", "garder": f["garder"], "absorber": f["absorber"], "pourquoi": f["pourquoi"]})
+    for x in decisions.get("perimes") or []:
+        res["propositions"].append({"type": "cloture", "dossier": x["dossier"], "pourquoi": x["pourquoi"]})
+    # 1. fusions acceptées d'abord (les autres changements suivent les noms d'après fusion)
     absorbes = {}
-    for f in (decisions.get("doublons") or [])[:max_fusions]:
+    for f in [x for x in accords if x.get("type") == "fusion"][:max_fusions]:
         g, a = f["garder"], f["absorber"]
         if g in absorbes or a in absorbes or g not in dossiers or a not in dossiers:
             continue
         res["commits"] += fusionner(depot, g, a, f["pourquoi"] or "même sujet", date)
         absorbes[a] = g
         res["fusions"].append({"garder": g, "absorber": a, "pourquoi": f["pourquoi"]})
+        res["accords_faits"].append(f.get("id"))
     dossiers, *_ = charger(depot)
     # 2. par dossier : liens réparés, liens réciproques, isolés, clôture -> un commit par dossier
-    travail = defaultdict(lambda: {"reparer": [], "ajouter": [], "clore": None, "entete": False})
+    travail = defaultdict(lambda: {"reparer": [], "ajouter": [], "clore": None, "entete": False, "retirer": []})
     for s in analyse.get("entetes", []):
         travail[absorbes.get(s, s)]["entete"] = True
     for x in analyse["reparations"] + (decisions.get("liens_casses") or []):
@@ -664,10 +676,18 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None):
             travail[s]["ajouter"].append((c, "isolé"))
             travail[c]["ajouter"].append((s, "isolé"))
             res["isoles"].append({"dossier": s, "relie_a": c, "pourquoi": x["pourquoi"]})
-    for x in (decisions.get("perimes") or [])[:max_clos]:
+    for x in [x for x in accords if x.get("type") == "cloture"][:max_clos]:
         s = x["dossier"]
         if s in dossiers and s not in absorbes and dossiers[s]["status"] == "active":
             travail[s]["clore"] = x["pourquoi"] or "plus rien en cours"
+            res["accords_faits"].append(x.get("id"))
+    for x in [x for x in accords if x.get("type") == "relation"]:   # relation jugée fausse : retirée des deux côtés
+        a, b = absorbes.get(x["a"], x["a"]), absorbes.get(x["b"], x["b"])
+        if a in dossiers and b in dossiers:
+            travail[a]["retirer"].append(b)
+            travail[b]["retirer"].append(a)
+            res["relations_retirees"].append({"a": a, "verbe": x.get("verbe", ""), "b": b})
+            res["accords_faits"].append(x.get("id"))
     for s in sorted(travail):
         if s not in dossiers:
             continue
@@ -693,9 +713,14 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None):
             res["dossiers_reciproques"] += 1
         if n_iso:
             faits.append("relié à un dossier proche")
-        if w["clore"]:
+        if w["retirer"]:
+            rel = en_liste(F.fm.get("relations"))
+            garde = [r for r in rel if not any(re.search(r"\[\[" + re.escape(c) + r"[\]|#]", r) for c in w["retirer"])]
+            if garde != rel:
+                F.poser("relations", garde)
+                faits.append("relation fausse retirée")
+        if w["clore"]:   # le statut seulement : le jardinier n'écrit ni l'état actuel ni le journal (02/12)
             F.poser("status", "done")
-            F.ajouter_log(f"- {date} : classé clos par le jardinier des dossiers ({w['clore']}). Pour le rouvrir : status: active.")
             faits.append("classé clos")
             res["clos"].append({"dossier": s, "pourquoi": w["clore"]})
         if not faits:
@@ -846,7 +871,8 @@ def main(a):
         dec = json.load(open(a[3])) if len(a) > 3 and not a[3].startswith("--") else {}
         opt = lambda k, d: int(a[a.index(k) + 1]) if k in a else d
         date = a[a.index("--date") + 1] if "--date" in a else None
-        r = appliquer(a[1], json.load(open(a[2])), dec, opt("--max-fusions", 3), opt("--max-clos", 5), date)
+        acc = json.load(open(a[a.index("--accords") + 1])) if "--accords" in a else []
+        r = appliquer(a[1], json.load(open(a[2])), dec, opt("--max-fusions", 3), opt("--max-clos", 5), date, acc)
         print(json.dumps(r, ensure_ascii=False, indent=1))
     elif cmd == "commiter-ontologie":   # jardinier.py commiter-ontologie DEPOT TOUCHES.json RESULTAT.json
         depot, touches = a[1], json.load(open(a[2]))
@@ -861,7 +887,8 @@ def main(a):
                     nouvelles.append(slug)
         r = json.load(open(a[3])) if os.path.exists(a[3]) else {}
         r.setdefault("commits", []).extend(["ontologie"] * n)
-        r["ontologie"] = {"touchees": n - len(nouvelles), "nouvelles": nouvelles}
+        o = r.get("ontologie") or {"touchees": 0, "nouvelles": []}   # cumul : la reprise ajoute ses fiches à celles du premier lot
+        r["ontologie"] = {"touchees": o["touchees"] + n - len(nouvelles), "nouvelles": o["nouvelles"] + nouvelles}
         json.dump(r, open(a[3], "w"), ensure_ascii=False, indent=1)
         print(f"ontologie : {n} commit(s), {len(nouvelles)} nouvelle(s) fiche(s)")
     elif cmd == "verifier":

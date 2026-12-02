@@ -1,6 +1,6 @@
 # Agent - Jardinier des dossiers
 
-Every night, it tends a git repository of Markdown dossiers as a graph: reciprocal links, repaired links, no isolated dossier, duplicates merged without losing a line, stale dossiers closed. Then it writes a few lines in the morning report.
+Every week (Monday night), it tends a git repository of Markdown dossiers as a graph: reciprocal links, repaired links, no isolated dossier, duplicates merged without losing a line, stale dossiers closed. Then it writes a few lines in the morning report.
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "step"}}}%%
@@ -68,6 +68,23 @@ python3 -m unittest tests/test_jardinier.py           # tests on a small fiction
 
 Settings live outside the repository, in `donnees/lancer.local` (shell variables): `DEPOT` (git address of the dossiers repository), `DEPOSER` (command that files the section of the morning report), `COMPTE_CMD`, `JETON_FICHIER`, `CONFIG_CLAUDE`, `CLAUDE_CMD`, `MODELE`, `EFFORT`, `LOURD` (prefix for heavy steps, e.g. a CPU-capped wrapper), `HEURES`, `MAX_FUSIONS`, `MAX_CLOS`. Requirements: Python 3 with PyYAML, git, [Claude Code](https://docs.claude.com/en/docs/claude-code) for the judgment pass.
 
+## Standard (02/12/2026): one indicator, three checks, four deliverables
+
+- **Indicator** (measured by an independent measurer, never by the gardener): how many times a week the user asked for a
+  dossier and the wrong one was loaded, read in his own Claude conversations (`mesureur/mesurer.py`: a dossier is loaded,
+  then his next message corrects it; proof per case: date, request, loaded, wanted; `--juger` asks a separate Claude call
+  to keep only real mistakes). Target: 0.
+- **Checks of each pass** (`mesure.py`, computed on the repository): graph defects (broken links + isolated dossiers +
+  one-way links, target 0), vague relations (« lié à », « avec », target ≤ 10 %), ontology errors among 20 relations or
+  aliases drawn at random (`tirage.json`, judged by the independent verifier of `agent-cycle`, target 0). A missed
+  threshold triggers one retry (a second batch of relations to specify), then the report goes out with what is missing.
+- **Ontology**: a verb outside the vocabulary is no longer copied as is into the target (« ← verb »); mirrored relations
+  are fixed (entity side by the program, project pairs by Claude); 80 vague relations and 40 mirrors are specified per pass.
+- **Merges, closures and doubtful relations are proposals** (`propositions.py`, ids `J<ddmm>-n`): the Monday mail starts
+  with a sentence to paste in a session; `./lancer.sh decider J0712-1 oui|non` and a yes is applied at the next pass.
+- Deliverables: Monday mail (`rendre.py mail`, Notion format, filed in the shared morning report), report JSON for the
+  agents board (`donnees/rapports/<date>.json`), the board card, the verifier report (`consigne-cycle.md`).
+
 ---
 
 ## Its page
@@ -90,6 +107,16 @@ Chaque semaine (nuit du dimanche au lundi), il entretient un dépôt git de doss
 - **Index** : régénéré par le générateur du dépôt.
 
 Claude ne modifie aucun fichier : il rend des décisions JSON sur une liste courte de candidats, le programme les applique. Un commit par dossier ; avant tout push, `verifier` contrôle que chaque ligne de contenu existe encore ; une seule ligne manquante et rien n'est poussé. Le rapport donne la commande de retour arrière de la nuit.
+
+### Standard (02/12/2026)
+
+- **Indicateur** (mesureur indépendant, jamais le jardinier) : nombre de fois par semaine où le mauvais dossier est
+  chargé, lu dans les conversations d'Anthony (`mesureur/mesurer.py`, preuve par cas ; `--juger` : appel Claude séparé).
+  Objectif 0.
+- **Contrôles du passage** (`mesure.py`) : défauts du graphe (0), relations vagues (≤ 10 %), erreurs sur 20 éléments de
+  l'ontologie tirés au hasard et relus par le vérificateur indépendant (0). Seuil manqué → une reprise, puis le manque est écrit.
+- **Fusions, clôtures, relations douteuses** : proposées (`J<jjmm>-n`), tranchées en session (`./lancer.sh decider …`),
+  appliquées au passage suivant. Le jardinier n'écrit que les en-têtes, les fiches de l'ontologie et la mind map.
 
 ### Sa fiche
 
