@@ -172,7 +172,7 @@ json.dump(r, open(sys.argv[1], "w"), ensure_ascii=False, indent=1)
 P
 $PY rapport "$N/resultat.json" "$POUSSE" > "$N/rapport.txt" 2>> "$L"   # trace texte du passage (journal)
 # standard (02/12) : indicateurs mesurés sur l'état final, propositions au registre, tirage pour le vérificateur,
-# rapport JSON (tableau des agents) et mail du lundi (format Notion) déposé dans le rapport du matin commun
+# rapport JSON (tableau des agents) et mail du lundi (format Notion) déposé pour son propre mail du matin (un mail par agent, 03/12)
 if [ -d "$W/topics" ]; then
   HISTO="$D/indicateurs.json"; [ "$MODE" = essai ] && { cp "$HISTO" "$N/indicateurs.json" 2>/dev/null; HISTO="$N/indicateurs.json"; }
   python3 -I "$ICI/mesure.py" noter "$W" "$HISTO" "$J" "$D/rapports" > "$N/mesure.json" 2>> "$L"

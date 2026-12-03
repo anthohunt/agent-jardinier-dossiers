@@ -7,8 +7,8 @@ chercheur du management : format Notion, fond blanc, ~200 mots).
       Le rapport JSON du passage (lu aussi par le tableau des agents : resume, a_trancher, corrige, signale, controle).
   rendre.py mail RAPPORT.json SORTIE.html [--apercu]
       Le mail : phrase à coller (numéros des propositions), une carte par proposition à trancher, une ligne pour ce qui
-      a été fait seul, les indicateurs face à leurs objectifs. Sans --apercu : fragment déposé dans le rapport du matin
-      commun ; avec : page complète, fond gris, ligne De / À / Objet (rien n'est envoyé). Imprime la ligne de résumé.
+      a été fait seul, les indicateurs face à leurs objectifs. Sans --apercu : fragment déposé pour son propre
+      mail du matin ; avec : page complète, fond gris, ligne De / À / Objet (rien n'est envoyé). Imprime la ligne de résumé.
 Variables : CARTE_URL (mind map, défaut http://100.112.75.26:7953/), DEST (aperçu), JARDINIER_MASQUER (mots cachés)."""
 import datetime, html, json, os, re, sys
 
