@@ -18,6 +18,8 @@ Rendus du passage du jour J (`/home/claude/agent-jardinier-dossiers/donnees/`) :
 
 ## Le vérificateur
 
+0. **Cas à traiter** : lis d'abord `donnees/cas-a-traiter.md` ; traite chaque cas ouvert (proposition en session si une décision d'Anthony est nécessaire), puis marque-le « traité le JJ/MM » avec ce que tu as fait.
+
 1. **Le tirage (indicateur 3, le plus important).** `nuits/J/tirage.json` liste 20 éléments de l'ontologie tirés au
    hasard : relations (« fiche verbe cible ») et alias de fiches d'entités, avec l'extrait du texte qui les fonde.
    Juge chacun en lisant les deux fiches dans `/home/claude/dossiers/topics/` : la relation est-elle vraie, dans ce
