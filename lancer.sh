@@ -10,7 +10,7 @@
 # Standard des agents permanents (02/12/2026) : 3 indicateurs mesurés par programme (mesure.py) — défauts du graphe
 # (objectif 0), relations vagues (≤ 10 %), erreurs de l'ontologie sur 20 tirées au hasard (0, relues par le vérificateur
 # indépendant d'agent-cycle) ; seuil manqué après le passage → une reprise (un second lot de relations à préciser), puis
-# le livrable part avec le manque. Fusions, clôtures et relations douteuses : proposées, faites seulement sur un oui.
+# le livrable part avec le manque. Fusions, clôtures et relations douteuses : décidées et faites par le jardinier (07/12).
 #
 # Réglages, hors dépôt : donnees/lancer.local (variables shell)
 #   DEPOT        adresse git du dépôt des dossiers (dépôt central, branche main)

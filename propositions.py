@@ -50,7 +50,8 @@ def enregistrer(f, rf, df, j):
             continue
         connues.add(cle(x))
         n += 1
-        p = dict(x, id="%s-%d" % (pref, n), date=j, statut="attente", decision={})
+        p = dict(x, id="%s-%d" % (pref, n), date=j, statut="oui",   # 07/12 : décidé par le jardinier, appliqué au passage suivant
+                 decision={"date": j, "citation": "décidé par le jardinier (Anthony, 07/12 : pas de décision évidente à trancher)"})
         P.append(p)
         ids.append(p["id"])
     ecrire(f, P)

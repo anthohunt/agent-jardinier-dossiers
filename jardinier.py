@@ -640,10 +640,13 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
            "illisibles": analyse["illisibles"], "propositions": [], "accords_faits": []}
     accords = accords or []
     dossiers, *_ = charger(depot)
+    # 07/12/2026, Anthony : « je n'ai pas à prendre ce genre de décision évidente » : les doublons et dossiers terminés que
+    # Claude juge sûrs sont appliqués dans le passage (réversibles par git), plafonnés par nuit, et rapportés en « Livré ».
+    accords = list(accords)
     for f in decisions.get("doublons") or []:
-        res["propositions"].append({"type": "fusion", "garder": f["garder"], "absorber": f["absorber"], "pourquoi": f["pourquoi"]})
+        accords.append({"type": "fusion", "garder": f["garder"], "absorber": f["absorber"], "pourquoi": f["pourquoi"], "id": None})
     for x in decisions.get("perimes") or []:
-        res["propositions"].append({"type": "cloture", "dossier": x["dossier"], "pourquoi": x["pourquoi"]})
+        accords.append({"type": "cloture", "dossier": x["dossier"], "pourquoi": x["pourquoi"], "id": None})
     # 1. fusions acceptées d'abord (les autres changements suivent les noms d'après fusion)
     absorbes = {}
     for f in [x for x in accords if x.get("type") == "fusion"][:max_fusions]:
