@@ -93,14 +93,15 @@ fi
 
 # 1 bis. ontologie (si le dépôt fournit scripts/ontologie/nuit.py) : Claude lit les fiches changées de la semaine
 # (entités, types des liens) et titre les fiches qui n'ont pas de titre ; une fois par passage
-ONTO="$W/scripts/ontologie/nuit.py"
+ONTO="$W/scripts/ontologie/nuit.py"; ECHECS=()
 if [ -f "$ONTO" ] && [ ! -f "$N/ontologie/.prete" ] && [ ! -s "$N/resultat.json" ] && [ "${SANS_CLAUDE:-0}" != 1 ]; then
   mkdir -p "$N/ontologie"
   ( cd "$N" && "${ENVCL[@]}" ${LOURD:+$LOURD} python3 -I "$ONTO" preparer "$W" "$N/ontologie" --claude "$CLAUDE_CMD" --gardees "$D/relations-gardees.json" ) >> "$L" 2>&1 \
-    && touch "$N/ontologie/.prete" && log "ontologie préparée" || log "ontologie : préparation en échec"
+    && touch "$N/ontologie/.prete" && log "ontologie préparée" || { log "ontologie : préparation en échec"; ECHECS+=("préparation de l'ontologie en échec (voir le journal)"); }
 fi
 
-# 2. appliquer, vérifier, pousser (3 essais : si le dépôt a bougé entre-temps, on refait sur la copie neuve)
+# 2. appliquer, vérifier, pousser (3 essais : si le dépôt a bougé entre-temps, on refait sur la copie neuve) ;
+#    une étape plantée va dans ECHECS, dite dans le mail (« Manque ») au lieu d'un passage « réussi »
 ESSAI=0; POUSSE=""
 while [ ! -s "$N/resultat.json" ] || [ "$ESSAI" -gt 0 ]; do
   ESSAI=$((ESSAI + 1))
@@ -112,7 +113,7 @@ while [ ! -s "$N/resultat.json" ] || [ "$ESSAI" -gt 0 ]; do
     mkdir -p "$N/ontologie"
     python3 -I "$ONTO" appliquer "$W" "$N/ontologie" --date "$J" > "$N/ontologie/touches.json" 2>> "$L" \
       && $PY commiter-ontologie "$W" "$N/ontologie/touches.json" "$N/resultat.json" >> "$L" 2>&1 \
-      || log "ontologie : application en échec"
+      || { log "ontologie : application en échec"; ECHECS+=("application de l'ontologie en échec (voir le journal)"); }
   }
   [ -f "$ONTO" ] && ontologie
   # contrôle par programme ; seuil manqué → une reprise (second lot de relations à préciser), une fois par passage
@@ -121,7 +122,7 @@ while [ ! -s "$N/resultat.json" ] || [ "$ESSAI" -gt 0 ]; do
     log "reprise : $MANQUE"
     touch "$N/ontologie/.reprise"
     ( cd "$N" && "${ENVCL[@]}" ${LOURD:+$LOURD} python3 -I "$ONTO" preciser "$W" "$N/ontologie" --claude "$CLAUDE_CMD" --gardees "$D/relations-gardees.json" ) >> "$L" 2>&1 \
-      || log "reprise : lot en échec"
+      || { log "reprise : lot en échec"; ECHECS+=("reprise des relations vagues en échec (voir le journal)"); }
     ontologie
     MANQUE=$(seuil_manque)
   elif [ -n "$MANQUE" ] && [ "$ESSAI" = 1 ]; then
@@ -189,6 +190,7 @@ json.dump(g, open(sys.argv[2], "w"), ensure_ascii=False)
 PYG
   fi
   M_ARGS=()
+  for e in "${ECHECS[@]}"; do M_ARGS+=(--manque "$e"); done
   [ -n "${MANQUE:-}" ] && [ "${SANS_CLAUDE:-0}" != 1 ] && [ ! -f "$N/ontologie/.reprise" ] && M_ARGS+=(--manque "reprise non faite")
   [ -s "$N/reponse.txt" ] || [ "${SANS_CLAUDE:-0}" = 1 ] || M_ARGS+=(--manque "passage de Claude non fait")
   JARDINIER_MASQUER="$D/masquer.local" python3 "$ICI/rendre.py" rapport "$W" "$J" "$N/resultat.json" "$N/mesure-avant.json" "$N/mesure.json" "$PROPS" "$HISTO" "$RAP.json" "${M_ARGS[@]}" >> "$L" 2>&1
