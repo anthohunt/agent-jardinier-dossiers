@@ -83,13 +83,14 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
         fait.append(pl(len(r["liens_repares"]), "lien réparé", "liens réparés"))
     if r.get("isoles"):
         fait.append(pl(len(r["isoles"]), "isolé relié", "isolés reliés"))
-    # ontologie : mesuré avant / après le passage (pas déclaré)
-    n = len(av.get("miroirs") or []) - m.get("miroirs", 0)
-    if av and n > 0:
-        fait.append(pl(n, "relation remise dans le bon sens", "relations remises dans le bon sens"))
-    n = (av.get("vagues") or {}).get("n", 0) - round((m.get("vagues") or 0) * m.get("relations", 0))
-    if av and n > 0:
-        fait.append(pl(n, "relation précisée", "relations précisées"))
+    # ontologie : le bilan écrit par le programme qui a modifié les en-têtes (precisions-resultat.json) ; la différence
+    # de mesure avant/après mélange les relations des fiches créées (08/12 : 16 annoncées pour 10 précisées)
+    pr = os.path.join(os.path.dirname(os.path.abspath(rf)), "ontologie", "precisions-resultat.json")
+    pr = json.load(open(pr, encoding="utf-8")) if os.path.exists(pr) else {}
+    if pr.get("orientes"):
+        fait.append(pl(pr["orientes"], "relation remise dans le bon sens", "relations remises dans le bon sens"))
+    if pr.get("precisees"):
+        fait.append(pl(pr["precisees"], "relation précisée", "relations précisées"))
     nv = (r.get("ontologie") or {}).get("nouvelles") or []
     if nv:
         fait.append(pl(len(nv), "fiche créée", "fiches créées"))
