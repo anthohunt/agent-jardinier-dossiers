@@ -690,9 +690,12 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
     for x in [x for x in accords if x.get("type") == "relation"]:   # relation jugée fausse : retirée des deux côtés
         a, b = absorbes.get(x["a"], x["a"]), absorbes.get(x["b"], x["b"])
         if a in dossiers and b in dossiers:
-            travail[a]["retirer"].append(b)
-            travail[b]["retirer"].append(a)
-            res["relations_retirees"].append({"a": a, "verbe": x.get("verbe", ""), "b": b})
+            existe = any(re.search(r"\[\[" + re.escape(c) + r"[\]|#]", str(r)) for s_, c in ((a, b), (b, a))
+                         for r in en_liste(dossiers[s_]["fm"].get("relations")))
+            if existe:   # déjà retirée ailleurs (08/12 : comptée « retirée sur ton oui » alors que faite la veille)
+                travail[a]["retirer"].append(b)
+                travail[b]["retirer"].append(a)
+                res["relations_retirees"].append({"a": a, "verbe": x.get("verbe", ""), "b": b})
             res["accords_faits"].append(x.get("id"))
     for s in sorted(travail):
         if s not in dossiers:
