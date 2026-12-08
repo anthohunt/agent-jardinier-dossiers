@@ -115,12 +115,14 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
     s = sem[-1] if sem else None
     principal = {"nom": "Mauvais dossier chargé (semaine)", "court": "Mauvais dossier chargé", "valeur": str(s["n"]) if s else "—", "objectif": "0",
                  "ok": bool(s) and s["n"] == 0, "detail": "semaine du %s, mesuré dans tes conversations" % fr(s["semaine"]) if s else "pas encore mesuré",
-                 "cas": [{k: c.get(k) for k in ("date", "demande", "charge", "voulu", "correction")} for c in (s or {}).get("cas", []) if c.get("juge") is not False]}
+                 # « aucun dossier chargé » compte aussi (définition du relevé des frustrations) : dit en clair, pas « — »
+                 "cas": [dict({k: c.get(k) for k in ("date", "demande", "voulu", "correction")}, charge=c.get("charge") if c.get("charge") not in (None, "", "—") else "aucun dossier chargé")
+                         for c in (s or {}).get("cas", []) if c.get("juge") is not False]}
     I = [{"nom": "Défauts du graphe", "court": "Défauts du graphe", "valeur": str(m["defauts"]), "objectif": "0", "ok": m["defauts"] == 0,
           "detail": ", ".join(det)},
          {"nom": "Relations vagues (« lié à », « avec »)", "court": "Relations vagues", "valeur": "%d %%" % round(100 * m["vagues"]) if m["vagues"] is not None else "—",
           "objectif": "≤ 10 %", "ok": m["vagues"] is not None and m["vagues"] <= .10, "detail": "sur %d relations" % m["relations"]},
-         {"nom": "Erreurs de l'ontologie (20 tirées au hasard)", "court": "Erreurs sur 20 tirées", "valeur": str(err["erreurs"]) if err else "—",
+         {"nom": "Erreurs de l'ontologie (20 tirées au hasard)", "court": "Erreurs sur 20 tirées" + (" (%s)" % fr(err["date"]) if err and err["date"] != j else ""), "valeur": str(err["erreurs"]) if err else "—",
           "objectif": "0", "ok": bool(err) and err["erreurs"] == 0, "detail": "vérifié le %s" % fr(err["date"]) if err else "pas encore vérifié"}]
     jj = datetime.date.fromisoformat(j)
     quand = "%d %s" % (jj.day, MOIS[jj.month - 1])
