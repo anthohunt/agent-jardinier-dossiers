@@ -97,8 +97,17 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
     for k, mot in (("fusions", "fusion faite"), ("clos", "dossier classé clos"), ("relations_retirees", "relation fausse retirée")):
         if r.get(k):
             fait.append(pl(len(r[k]), mot, {"fusion faite": "fusions faites", "dossier classé clos": "dossiers classés clos",
-                                            "relation fausse retirée": "relations fausses retirées"}[mot]) + " sur ton oui")
+                                            "relation fausse retirée": "relations fausses retirées"}[mot]))   # décidées par le jardinier depuis le 07/12, plus « sur ton oui »
+    # relations jugées fausses par la relecture : décidées seul (07/12) si aucun texte ne les fonde, sinon gardées ; dites ici
+    tout = json.load(open(pf, encoding="utf-8"))
+    dec = [p for p in tout if p["type"] == "relation" and p.get("date") == j and p["statut"] in ("oui", "faite")]
+    if dec:
+        fait.append(pl(len(dec), "relation sans appui dans le texte jugée fausse", "relations sans appui dans le texte jugées fausses") + " : retrait au prochain passage")
     laisse = []
+    reste = len(pr.get("douteuses") or []) - len(dec)
+    if reste > 0:
+        laisse.append(pl(reste, "relation jugée douteuse gardée (le texte la cite, ou plus de 5 ce passage)",
+                         "relations jugées douteuses gardées (le texte les cite, ou plus de 5 ce passage)"))
     if m.get("casses"):
         laisse.append(pl(len(m["casses"]), "lien cassé", "liens cassés"))
     if m.get("isoles"):

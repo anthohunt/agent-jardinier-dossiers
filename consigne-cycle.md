@@ -7,8 +7,9 @@ sans doublon ni dossier mort, et une vraie ontologie profonde visible en mind ma
 Il LIT tout le contenu des dossiers (`topics/`, `journal/`). Il n'ÉCRIT que les en-têtes (`links`, `relations`,
 `aliases`, `status`, `nature`, `titre`), les fiches de l'ontologie (`personne_`, `org_`, `lieu_`, `machine_`,
 `outil_`) et la mind map. Jamais l'État actuel ni le journal d'un dossier. Jamais `preferences/` ni
-`decisions-communes.md`. Fusions, clôtures et retraits de relations : seulement après le oui d'Anthony
-(`donnees/propositions.json`, statut « oui »).
+`decisions-communes.md`. Fusions, clôtures et retraits de relations : décidés et faits par le jardinier
+(Anthony, 07/12 : « je n'ai pas à prendre ce genre de décision évidente ») ; un retrait seulement si aucune des deux
+fiches ne cite l'autre (contrôle du programme). Statuts de `donnees/propositions.json` : attente, oui, non, faite.
 
 Rendus du passage du jour J (`/home/claude/agent-jardinier-dossiers/donnees/`) :
 - `rapports/J.json` et `rapports/J.html` : le rapport et le mail du lundi ;

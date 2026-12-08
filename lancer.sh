@@ -180,7 +180,7 @@ if [ -d "$W/topics" ]; then
   python3 -I "$ICI/mesure.py" tirage "$W" "$N/tirage.json" --graine "$J" 2>> "$L"
   python3 "$ICI/propositions.py" faites "$PROPS" "$N/resultat.json" 2>> "$L"
   DOUT="$N/ontologie/precisions-resultat.json"; [ -s "$DOUT" ] || DOUT=-
-  log "propositions nouvelles : $(python3 "$ICI/propositions.py" enregistrer "$PROPS" "$N/resultat.json" "$DOUT" "$J" 2>> "$L")"
+  log "propositions nouvelles : $(python3 "$ICI/propositions.py" enregistrer "$PROPS" "$N/resultat.json" "$DOUT" "$J" "$W" 2>> "$L")"
   if [ "$DOUT" != - ] && [ "$MODE" = nuit ]; then   # paires que Claude a laissées « lié à » : plus redemandées
     python3 - "$DOUT" "$D/relations-gardees.json" <<'PYG'
 import json, os, sys
