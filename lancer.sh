@@ -28,6 +28,7 @@ if [ "$MODE" = decider ]; then exec python3 "$ICI/propositions.py" decider "$D/p
 DEPOT=""; DEPOSER=""; COMPTE_CMD="echo defaut"; JETON_FICHIER=""; CONFIG_CLAUDE=""; CLAUDE_CMD=claude
 MODELE=claude-opus-5-5; EFFORT=medium; LOURD=""; HEURES="02 03 04"; MAX_FUSIONS=3; MAX_CLOS=5; TZ_RAPPORT=Europe/Paris
 [ -f "$D/lancer.local" ] && . "$D/lancer.local"
+[ -n "${MOTEUR_CMD:-}" ] && CLAUDE_CMD="$MOTEUR_CMD"   # agents locaux (07/12) : le laptop fait réfléchir Qwen 4 (pont claude-qwen)
 [ -n "$DEPOT" ] || { echo "DEPOT non réglé (donnees/lancer.local)"; exit 2; }
 H=$(TZ=$TZ_RAPPORT date +%H); J=${ESSAI_DATE:-$(TZ=$TZ_RAPPORT date +%F)}
 N="$D/nuits/$J"; mkdir -p "$N" "$D/logs" "$D/verrous"
