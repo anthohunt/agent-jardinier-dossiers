@@ -140,6 +140,9 @@ def charger(depot):
         if r.startswith(("topics/", ".git/")) or "/.git/" in r:
             continue
         autres.setdefault(os.path.basename(p)[:-3], r)
+    for p in glob.glob(os.path.join(depot, "topics", "*", "**", "*"), recursive=True):   # pièces jointes d'un dossier (x-pj/…)
+        if os.path.isfile(p):
+            autres.setdefault(os.path.relpath(p, os.path.join(depot, "topics")), os.path.relpath(p, depot))
     redirections = {}
     for p in glob.glob(os.path.join(depot, "archives", "redirections", "*.md")):
         d = lire(p)
@@ -165,7 +168,7 @@ class Resolveur:
                 self.par_alias[plat(a)].add(s)
 
     def valide(self, c):
-        return c in self.dossiers or c in self.autres
+        return c in self.dossiers or c in self.autres or c + ".md" in self.autres
 
     def resoudre(self, c):
         """Cible sûre d'un lien cassé, ou None. Seulement des correspondances sans ambiguïté."""
