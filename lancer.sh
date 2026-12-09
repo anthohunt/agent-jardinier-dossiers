@@ -61,7 +61,8 @@ import json,sys;m=json.load(sys.stdin);d=m['defauts']['total'];v=m['vagues']['pa
 print(' ; '.join(x for x in ('%d défaut(s) du graphe' % d if d else '', 'relations vagues à %d %%' % round(100*v) if v and v > .10 else '') if x))"
 }
 
-# 1. analyse et passage de Claude (une fois)
+# 1. analyse et passage de Claude (une fois) ; départ nu (Rêveur, 09/12) : la consigne seule, sans CLAUDE.md, index,
+#    skills ni modules (32 000 jetons de départ → environ 400)
 copie || { log "clone impossible"; echo '{"erreur": "dépôt des dossiers injoignable"}' > "$N/resultat.json"; }
 if [ ! -s "$N/resultat.json" ]; then
   $PY analyser "$W" "$N/analyse.json" --date "$J" >> "$L" 2>&1 || { log "analyse en échec"; echo '{"erreur": "analyse en échec (voir le journal)"}' > "$N/resultat.json"; }
@@ -80,7 +81,8 @@ if [ ! -s "$N/resultat.json" ]; then
     $PY consigne "$W" "$N/analyse.json" "$ICI/consigne.md" > "$N/consigne.md"
     log "claude $MODELE ($EFFORT), compte $CPT, $A_JUGER cas à juger"
     ( cd "$N" && "${ENVCL[@]}" timeout 30m ${LOURD:+$LOURD} "$CLAUDE_CMD" -p "$(cat "$N/consigne.md")" --model "$MODELE" --effort "$EFFORT" \
-        --tools "" --output-format text < /dev/null ) > "$N/reponse.txt" 2>> "$L"
+        --tools "" --strict-mcp-config --setting-sources "" --disable-slash-commands \
+        --system-prompt "Tu réponds uniquement par ce que la consigne demande, sans rien autour." --output-format text < /dev/null ) > "$N/reponse.txt" 2>> "$L"
     log "claude fini : code $?"
     $PY decisions "$N/analyse.json" "$N/reponse.txt" > "$N/decisions.json" 2>> "$L" || echo '{}' > "$N/decisions.json"
     AVIS=$(python3 -c "
