@@ -1,6 +1,7 @@
 # Jardinier des dossiers : ce que vérifie le vérificateur indépendant, ce que corrige la seconde passe
 
-Le jardinier passe chaque lundi (2 h 30, heure de Paris) sur le dépôt des dossiers (`/home/claude/dossiers.git`,
+Le jardinier passe chaque semaine, le lundi ou au premier allumage du laptop qui suit (pas d'heure fixe depuis le
+07/12 : ordonnanceur des agents locaux), sur le dépôt des dossiers (`/home/claude/dossiers.git`,
 copie de lecture `/home/claude/dossiers`). Mission (Anthony, 02/12/2026) : « des dossiers bien reliés comme un graphe,
 sans doublon ni dossier mort, et une vraie ontologie profonde visible en mind map ».
 
@@ -29,7 +30,7 @@ Rendus du passage du jour J (`/home/claude/agent-jardinier-dossiers/donnees/`) :
    n'est pas une erreur.
 2. Les commits du passage : un dossier par commit, aucun corps de dossier modifié hors fusion acceptée
    (`git show --stat`, `git diff` sur `## État actuel` et `## Log`), `pertes.txt` vide.
-3. Les chiffres du mail : défauts du graphe et relations vagues recalculés par
+3. Les chiffres du mail (« Erreurs sur 20 tirées » vaut « à venir » : c'est ton jugement du tirage qui le mesure) : défauts du graphe et relations vagues recalculés par
    `python3 /home/claude/agent-jardinier-dossiers/mesure.py indicateurs /home/claude/dossiers` (après `git pull`).
 4. Chaque proposition du mail a un sens (pas un doublon de sujets voisins, pas une clôture d'un dossier encore actif).
 
