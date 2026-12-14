@@ -32,6 +32,7 @@ LIEN = re.compile(r"\[\[([^\]\|#\n]+)((?:[#|][^\]\n]*)?)\]\]")
 CODE = re.compile(r"`[^`\n]*`")
 DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b|\b(\d\d)/(\d\d)/(20\d\d)\b")
 CLOS = ("done", "parked", "redirect")
+DELIER = "délier"   # réponse « délier » pour un lien cassé : [[x]] devient le texte x (14/12 : 2 liens morts depuis le 16/11)
 SECTIONS_PROJETEES = ("Pending", "RDV", "Alarme")   # sections lues par le projecteur (tâches, agenda, alarmes)
 MOTS_VIDES = set("""a au aux avec ce ces cet cette d dans de des du elle en est et il ils je l la le les leur lui ma mais me mes
 mon ne nos notre nous on ou où par pas pour qu que qui sa se ses si son sur ta te tes ton tu un une vos votre vous y à été être
@@ -310,7 +311,7 @@ def analyser(depot, aujourdhui=None, jours_perime=60, seuil_doublon=0.45, seuil_
             communs = {plat(x) for x in dossiers[a]["aliases"]} & {plat(x) for x in dossiers[b]["aliases"]}
             communs.discard("")
             nom_croise = plat(a) in {plat(x) for x in dossiers[b]["aliases"]} or plat(b) in {plat(x) for x in dossiers[a]["aliases"]}
-            if sc >= seuil_doublon or len(communs) >= 2 or nom_croise:
+            if (sc >= seuil_doublon or len(communs) >= 2 or nom_croise) and not noms_contradictoires(dossiers[a], dossiers[b]):
                 doublons.append({"a": a, "b": b, "score": round(sc, 3), "alias_communs": sorted(communs)[:6]})
                 vus.add((a, b))
     doublons.sort(key=lambda x: -x["score"])
@@ -333,6 +334,44 @@ def analyser(depot, aujourdhui=None, jours_perime=60, seuil_doublon=0.45, seuil_
     return {"date": aujourdhui.isoformat(), "nb_dossiers": len(dossiers), "illisibles": illisibles, "entetes": entetes, "slugs": slugs,
             "reparations": reparations, "liens_a_juger": a_juger_liens[:40], "reciproques": reciproques,
             "isoles": isoles, "doublons": doublons, "perimes": perimes}
+
+
+# ------------------------------------------------------------------------------------------------ garde-fous
+NUMERO = re.compile(r"([a-z]+)[\s_-]*(\d{1,2})(?![0-9])")
+
+
+def numeros(d):
+    """{mot: {numéros}} lus dans le slug, le titre et les alias (« vr-1 », « Iomega 2 », « machine_iomega_vr_2 »)."""
+    out = defaultdict(set)
+    for n in [d["slug"], str(d["fm"].get("titre") or "")] + list(d["aliases"]):
+        for mot, num in NUMERO.findall(plat_accents(n)):
+            out[mot].add(int(num))
+    return out
+
+
+def noms_contradictoires(da, db):
+    """14/12 : i6485 (« vr-1 ») et iomega-vr-2 (« vr-2 ») fusionnés sur un alias commun recopié par erreur. Deux fiches
+    dont les noms portent le même mot avec des numéros différents (vr-1 / vr-2) désignent deux choses : pas de fusion."""
+    na, nb = numeros(da), numeros(db)
+    return sorted(f"{m}-{min(na[m])} / {m}-{min(nb[m])}" for m in set(na) & set(nb) if not na[m] & nb[m])
+
+
+def plat_accents(t):
+    return unicodedata.normalize("NFKD", str(t)).encode("ascii", "ignore").decode().lower()
+
+
+ENCOURS = re.compile(r"(?<!rien )(?:\ben cours\b|\ben attente\b|\bà faire\b|\bà suivre\b)|\brecours\b|\bpas encore\b|\breste à\b|"
+                     r"\bprochaine étape\b|\baucun\w* [^.\n]{0,40}soumis|- \[ \]", re.I)
+SUPPOSE = re.compile(r"\bprobabl|\bsans doute\b|\bpeut-être\b|\bsemble\b|\bvraisemblabl|\bsuppos|\bsi rien\b", re.I)
+
+
+def cloture_refusee(d, pourquoi):
+    """14/12 : un dossier « recours en cours » classé clos sur « probablement résolu ». Une clôture n'est faite que si
+    le pourquoi constate (pas de supposition) et que l'État actuel ne dit rien d'ouvert."""
+    if SUPPOSE.search(pourquoi or ""):
+        return "le pourquoi est une supposition"
+    m = ENCOURS.search(section(d["corps"], "État actuel"))
+    return f"l'État actuel dit « {m.group(0).strip()} »" if m else ""
 
 
 # ------------------------------------------------------------------------------------------------ consigne pour Claude
@@ -382,7 +421,7 @@ def lire_decisions(texte, analyse):
     lc = {(x["dossier"], x["cible"]): set(x["proches"]) for x in analyse["liens_a_juger"]}
     for x in brut.get("liens_casses", []) or []:
         k = (x.get("dossier"), x.get("cible"))
-        if k in lc and x.get("remplacer_par") in lc[k]:
+        if k in lc and (x.get("remplacer_par") in lc[k] or x.get("remplacer_par") == DELIER):
             ok["liens_casses"].append({"dossier": k[0], "cible": k[1], "remplacer_par": x["remplacer_par"],
                                        "pourquoi": str(x.get("pourquoi", ""))[:200]})
     iso = {x["dossier"]: set(analyse.get("slugs", [])) - {x["dossier"]} or set(x["proches"]) for x in analyse["isoles"]}
@@ -462,14 +501,18 @@ class Fichier:
             nv = []
             for x in ls:
                 y = nouveau if x == ancien else x
-                if y not in nv and y != soi:   # jamais de lien vers soi-même dans l'en-tête
+                if y and y not in nv and y != soi:   # jamais de lien vers soi-même dans l'en-tête
                     nv.append(y)
             self.poser("links", [f"[[{x}]]" for x in nv])
             n += 1
 
         def sub(m):
+            if nouveau is None:   # délier : le texte reste, sans crochets
+                return (m.group(2)[1:] if m.group(2).startswith("|") else m.group(1)) if m.group(1).strip() == ancien else m.group(0)
             return f"[[{nouveau}{m.group(2)}]]" if m.group(1).strip() == ancien else m.group(0)
-        corps = LIEN.sub(sub, self.corps)
+        # 14/12 : jamais dans ## Log (le journal d'un dossier reste tel qu'écrit ; « [[x]] fusionné ici » devenait un auto-lien)
+        parts = re.split(r"(?m)^(?=## )", self.corps)
+        corps = "".join(x if x.startswith("## Log") else LIEN.sub(sub, x) for x in parts)
         if corps != self.corps:
             self.corps = corps
             n += 1
@@ -576,6 +619,17 @@ def fusionner(depot, garder, absorber, pourquoi, date):
     for l in B.liens():
         if l not in (garder, absorber):
             A.ajouter_lien(l)
+    # relations typées : reprises (14/12 : 9 relations de l'absorbé perdues, pertes.txt ne regarde que le corps)
+    ra = en_liste(A.fm.get("relations"))
+    vus = {str(r) for r in ra}
+    for r in en_liste(B.fm.get("relations")):
+        cb = re.search(r"\[\[([^\]|#]+)", str(r))
+        if cb and cb.group(1).strip() not in (garder, absorber) and str(r) not in vus:
+            ra.append(str(r))
+            vus.add(str(r))
+            A.ajouter_lien(cb.group(1).strip())
+    if ra != en_liste(A.fm.get("relations")):
+        A.poser("relations", ra)
     # sections projetées (tâches, agenda, alarmes) : leurs lignes rejoignent la même section du dossier gardé
     corps_b = B.corps
     for t in SECTIONS_PROJETEES:
@@ -652,9 +706,14 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
         accords.append({"type": "cloture", "dossier": x["dossier"], "pourquoi": x["pourquoi"], "id": None})
     # 1. fusions acceptées d'abord (les autres changements suivent les noms d'après fusion)
     absorbes = {}
+    res["refus"] = []
     for f in [x for x in accords if x.get("type") == "fusion"][:max_fusions]:
         g, a = f["garder"], f["absorber"]
         if g in absorbes or a in absorbes or g not in dossiers or a not in dossiers:
+            continue
+        nc = noms_contradictoires(dossiers[g], dossiers[a])
+        if nc:
+            res["refus"].append(f"fusion {a} → {g} refusée : noms différents ({', '.join(nc)})")
             continue
         res["commits"] += fusionner(depot, g, a, f["pourquoi"] or "même sujet", date)
         absorbes[a] = g
@@ -662,16 +721,17 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
         res["accords_faits"].append(f.get("id"))
     dossiers, *_ = charger(depot)
     # 2. par dossier : liens réparés, liens réciproques, isolés, clôture -> un commit par dossier
-    travail = defaultdict(lambda: {"reparer": [], "ajouter": [], "clore": None, "entete": False, "retirer": []})
+    travail = defaultdict(lambda: {"reparer": [], "suivre": [], "ajouter": [], "clore": None, "entete": False, "retirer": []})
     for s in analyse.get("entetes", []):
         travail[absorbes.get(s, s)]["entete"] = True
     for x in analyse["reparations"] + (decisions.get("liens_casses") or []):
         s = absorbes.get(x["dossier"], x["dossier"])
-        travail[s]["reparer"].append((x["cible"], absorbes.get(x["remplacer_par"], x["remplacer_par"])))
-    for a, g in absorbes.items():   # tout lien vers un dossier absorbé pointe désormais vers le dossier gardé
-        for s, d in dossiers.items():
-            if a in set(d["liens_entete"]) | set(d["liens_corps"]):
-                travail[s]["reparer"].append((a, g))
+        r = x["remplacer_par"]
+        travail[s]["reparer"].append((x["cible"], None if r == DELIER else absorbes.get(r, r)))
+    for a, g in absorbes.items():   # tout lien vers un dossier absorbé pointe désormais vers le dossier gardé (suite de la
+        for s, d in dossiers.items():   # fusion, comptée à part : ce n'est pas une réparation, 14/12) ; jamais le gardé lui-même
+            if s != g and a in set(d["liens_entete"]) | set(d["liens_corps"]):
+                travail[s]["suivre"].append((a, g))
     for x in analyse["reciproques"]:
         s, aj = absorbes.get(x["dossier"], x["dossier"]), absorbes.get(x["ajouter"], x["ajouter"])
         if s != aj:
@@ -685,6 +745,10 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
     for x in [x for x in accords if x.get("type") == "cloture"][:max_clos]:
         s = x["dossier"]
         if s in dossiers and s not in absorbes and dossiers[s]["status"] == "active":
+            refus = cloture_refusee(dossiers[s], x["pourquoi"])
+            if refus:
+                res["refus"].append(f"clôture de {s} refusée : {refus}")
+                continue
             travail[s]["clore"] = x["pourquoi"] or "plus rien en cours"
             res["accords_faits"].append(x.get("id"))
     for x in [x for x in accords if x.get("type") == "relation"]:   # relation jugée fausse : retirée des deux côtés
@@ -708,7 +772,11 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
         rep = [(a, b) for a, b in dict.fromkeys(w["reparer"]) if F.remplacer_lien(a, b)]
         if rep:
             faits.append(f"{len(rep)} lien(s) réparé(s)")
-            res["liens_repares"] += [{"dossier": s, "cible": a, "remplace_par": b} for a, b in rep]
+            res["liens_repares"] += [{"dossier": s, "cible": a, "remplace_par": b or "texte sans lien"} for a, b in rep]
+        sui = [(a, b) for a, b in dict.fromkeys(w["suivre"]) if F.remplacer_lien(a, b)]
+        if sui:
+            faits.append(f"{len(sui)} lien(s) vers le dossier fusionné")
+            res.setdefault("liens_suivis", []).extend({"dossier": s, "cible": a, "remplace_par": b} for a, b in sui)
         n_rec = n_iso = 0
         for c, pourquoi in dict.fromkeys(w["ajouter"]):
             if c in dossiers and c != s and F.ajouter_lien(c):
@@ -755,11 +823,13 @@ def appliquer(depot, analyse, decisions, max_fusions=3, max_clos=5, date=None, a
 
 
 # ------------------------------------------------------------------------------------------------ contrôle « rien perdu »
-def lignes_normalisees(texte):
+def lignes_normalisees(texte, texte_seul=False):
+    """Lignes du corps, liens vidés (« [[]] ») ; texte_seul : liens remplacés par leur texte (un lien délié reste là)."""
     out = set()
     corps = texte.split("\n---", 1)[1] if texte.startswith("---") and "\n---" in texte[3:] else texte
+    seul = lambda m: m.group(2)[1:] if m.group(2).startswith("|") else m.group(1)
     for l in corps.splitlines():
-        l = LIEN.sub("[[]]", l).strip().lstrip("#").strip()
+        l = (LIEN.sub(seul, l) if texte_seul else LIEN.sub("[[]]", l)).strip().lstrip("#").strip()
         if l and l != "---":
             out.add(l)
     return out
@@ -779,7 +849,7 @@ def verifier(depot, avant):
         r = os.path.relpath(p, depot)
         if r.startswith(("topics/", "journal/", "archives/")):
             t = _lire(p)
-            apres |= lignes_normalisees(t)
+            apres |= lignes_normalisees(t) | lignes_normalisees(t, True)
             d = lire(p)
             if d:
                 for a in en_liste(d["fm"].get("aliases")):
@@ -790,8 +860,10 @@ def verifier(depot, avant):
             t = git(depot, "show", f"{avant}:{n}")
         except subprocess.CalledProcessError:
             continue   # fichier nouveau
-        for l in lignes_normalisees(t):
-            if l not in apres:
+        corps = t.split("\n---", 1)[1] if t.startswith("---") and "\n---" in t[3:] else t
+        for brute in corps.splitlines():   # une ligne est là sous l'une de ses deux formes (lien vidé, ou lien délié)
+            l, s = (next(iter(lignes_normalisees(brute, x)), "") for x in (False, True))
+            if l and l not in apres and s not in apres:
                 pertes.append(f"{n} : ligne disparue « {l[:100]} »")
         d = None
         if t.startswith("---"):
@@ -839,6 +911,10 @@ def _rapport(res, base_commits=""):
         L.append(f"• Fusion : {x['absorber']} → {x['garder']} ({x['pourquoi']}) ; tout le contenu repris, ancien nom gardé en alias.")
     for x in res.get("clos", []):
         L.append(f"• Classé clos : {x['dossier']} ({x['pourquoi']}).")
+    for x in res.get("refus", []):
+        L.append(f"• Non fait (garde-fou) : {x}.")
+    if res.get("liens_suivis"):
+        L.append(f"• Liens vers un dossier fusionné : {len(res['liens_suivis'])} remis vers le dossier gardé.")
     if res.get("non_repares"):
         ex = ", ".join(f"{x['dossier']} → {x['cible']}" for x in res["non_repares"][:4])
         L.append(f"• Liens cassés laissés tels quels (aucune cible sûre) : {len(res['non_repares'])} ({ex}{'…' if len(res['non_repares']) > 4 else ''}).")
