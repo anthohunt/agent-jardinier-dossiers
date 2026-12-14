@@ -89,6 +89,9 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
     pr = json.load(open(pr, encoding="utf-8")) if os.path.exists(pr) else {}
     if pr.get("orientes"):
         fait.append(pl(pr["orientes"], "relation remise dans le bon sens", "relations remises dans le bon sens"))
+    sa = {"|".join(sorted((x["a"], x["b"]))) for x in pr.get("sans_appui_retirees") or []}
+    if sa:
+        fait.append(pl(len(sa), "relation qu'aucun texte ne fonde retirée", "relations qu'aucun texte ne fonde retirées"))
     if pr.get("precisees"):
         fait.append(pl(pr["precisees"], "relation précisée", "relations précisées"))
     nv = (r.get("ontologie") or {}).get("nouvelles") or []
@@ -108,6 +111,7 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
     if reste > 0:
         laisse.append(pl(reste, "relation jugée douteuse gardée (le texte la cite, ou plus de 5 ce passage)",
                          "relations jugées douteuses gardées (le texte les cite, ou plus de 5 ce passage)"))
+    laisse += [x[0].upper() + x[1:] for x in r.get("refus") or []]   # garde-fous du programme (14/12) : fusion ou clôture non faite
     if m.get("casses"):
         laisse.append(pl(len(m["casses"]), "lien cassé", "liens cassés"))
     if m.get("isoles"):
@@ -131,8 +135,16 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
           "detail": ", ".join(det)},
          {"nom": "Relations vagues (« lié à », « avec »)", "court": "Relations vagues", "valeur": "%d %%" % round(100 * m["vagues"]) if m["vagues"] is not None else "—",
           "objectif": "≤ 10 %", "ok": m["vagues"] is not None and m["vagues"] <= .10, "detail": "sur %d relations" % m["relations"]},
-         {"nom": "Erreurs de l'ontologie (20 tirées au hasard)", "court": "Erreurs sur 20 tirées" + (" (%s)" % fr(err["date"]) if err and err["date"] != j else ""), "valeur": str(err["erreurs"]) if err else "—",
-          "objectif": "0", "ok": bool(err) and err["erreurs"] == 0, "detail": "vérifié le %s" % fr(err["date"]) if err else "pas encore vérifié"}]
+         # 14/12 : le tirage de ce passage est jugé après l'envoi du mail ; afficher la valeur d'un ancien passage comme
+         # la mesure de la semaine trompait. La valeur reste « à venir », l'ancienne est dite dans le détail.
+         {"nom": "Erreurs de l'ontologie (20 tirées au hasard)", "court": "Erreurs sur 20 tirées",
+          "valeur": str(err["erreurs"]) if err and err["date"] == j else "à venir", "objectif": "0",
+          "ok": bool(err) and err["date"] == j and err["erreurs"] == 0,
+          "detail": ("tirage de ce passage jugé après l'envoi" + (" ; %s le %s" % (err["erreurs"], fr(err["date"])) if err else ""))
+                    if not err or err["date"] != j else "vérifié le %s" % fr(err["date"])}]
+    # 14/12 : « 490 relus » (fiches après le passage, créées comprises) contre « 414 » au journal ; le chiffre vient de l'analyse
+    an = os.path.join(os.path.dirname(os.path.abspath(rf)), "analyse.json")
+    relus = json.load(open(an, encoding="utf-8")).get("nb_dossiers", len(D)) if os.path.exists(an) else len(D)
     jj = datetime.date.fromisoformat(j)
     quand = "%d %s" % (jj.day, MOIS[jj.month - 1])
     sujet = "Dossiers : %s (%s)" % (pl(len(cartes), "proposition à trancher", "propositions à trancher") if cartes else "rien à décider", quand)
@@ -148,7 +160,7 @@ def rapport(depot, j, rf, af, mf, pf, hf, sortie, manque):
            "a_trancher": [{"quoi": "%s : %s" % (c["id"], c["titre"]), "proposition": c["pourquoi"]} for c in cartes],
            "corrige": [{"quoi": ", ".join(fait).capitalize(), "ou": "", "verifie": "aucune ligne de contenu perdue (contrôle ligne à ligne)"}] if fait else [],
            "signale": [{"quoi": x, "pourquoi": ""} for x in laisse + manque],
-           "controle": [pl(len(D), "dossier relu", "dossiers relus")]}
+           "controle": [pl(relus, "dossier relu", "dossiers relus")]}
     json.dump(out, open(sortie, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     print(sujet)
 
